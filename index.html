@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shortly - URL Shortener</title>
+<style>
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f7f7f5;
+    color: #222;
+    margin: 0;
+    padding: 40px 16px;
+  }
+  .box {
+    max-width: 560px;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid #ddd;
+    padding: 28px 28px 24px;
+  }
+  h1 {
+    font-size: 28px;
+    margin: 0 0 6px;
+    font-weight: bold;
+  }
+  h1 span { color: #1a73e8; }
+  .sub {
+    color: #555;
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 24px;
+  }
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 5px;
+  }
+  label small { font-weight: normal; color: #888; }
+  input[type="url"], input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+    font-size: 15px;
+    padding: 10px;
+    border: 1px solid #bbb;
+    margin-bottom: 14px;
+    font-family: inherit;
+  }
+  input:focus { outline: 2px solid #1a73e8; outline-offset: -1px; border-color: #1a73e8; }
+  .hint { font-size: 12px; color: #888; margin: -8px 0 14px; }
+  button.shorten {
+    background: #1a73e8;
+    color: #fff;
+    border: none;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 11px 22px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button.shorten:hover { background: #1765cc; }
+  button.shorten:disabled { background: #999; cursor: wait; }
+  .error {
+    display: none;
+    margin-top: 16px;
+    border: 1px solid #e0a3a3;
+    background: #fdf2f2;
+    color: #a33;
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+  .result {
+    display: none;
+    margin-top: 16px;
+    border: 1px solid #b7d8b7;
+    background: #f2f9f2;
+    padding: 12px;
+  }
+  .result p { margin: 0 0 8px; font-size: 13px; font-weight: bold; color: #2e6b2e; }
+  .result-row { display: flex; gap: 8px; }
+  .result-row input {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    padding: 9px;
+    border: 1px solid #bbb;
+    font-family: inherit;
+    margin: 0;
+  }
+  button.copy {
+    background: #333;
+    color: #fff;
+    border: none;
+    font-size: 14px;
+    padding: 9px 16px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .meta { font-size: 13px; color: #555; margin-top: 10px; word-break: break-all; }
+  .meta a { color: #1a73e8; }
+  .how {
+    max-width: 560px;
+    margin: 22px auto 0;
+    font-size: 14px;
+    color: #444;
+    line-height: 1.6;
+  }
+  .how h2 { font-size: 16px; margin: 0 0 8px; color: #222; }
+  .how ul { margin: 0; padding-left: 20px; }
+  footer {
+    max-width: 560px;
+    margin: 26px auto 0;
+    font-size: 12px;
+    color: #999;
+    border-top: 1px solid #e2e2e2;
+    padding-top: 12px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>Shortly<span>.</span></h1>
+    <p class="sub">Paste a long link and get a short one. You can also pick your own alias, and every link keeps a click count.</p>
+
+    <form id="shorten-form" novalidate>
+      <label for="url">Long URL</label>
+      <input type="url" id="url" name="url" placeholder="https://example.com/some/very/long/link" autocomplete="off" required>
+
+      <label for="alias">Custom alias <small>(optional)</small></label>
+      <input type="text" id="alias" name="alias" placeholder="my-link" autocomplete="off" maxlength="30">
+      <p class="hint">3 to 30 characters, letters, numbers and hyphens only.</p>
+
+      <button type="submit" class="shorten" id="submit-btn">Shorten</button>
+    </form>
+
+    <div class="error" id="error-box"></div>
+
+    <div class="result" id="result-box">
+      <p>Your short link</p>
+      <div class="result-row">
+        <input type="text" id="short-url" readonly>
+        <button type="button" class="copy" id="copy-btn">Copy</button>
+      </div>
+      <div class="meta" id="result-meta"></div>
+    </div>
+  </div>
+
+  <div class="how">
+    <h2>How it works</h2>
+    <ul>
+      <li>The page is hosted on Amazon S3.</li>
+      <li>Shortening and redirects run on AWS Lambda behind API Gateway.</li>
+      <li>Links and click counts are stored in DynamoDB.</li>
+    </ul>
+  </div>
+
+  <footer>
+    Built by Aditya Yadav as part of the SkillMe Cloud / AWS internship project.
+  </footer>
+
+<script>
+  const API_BASE_URL = "https://YOUR-API-ID.execute-api.YOUR-REGION.amazonaws.com";
+
+  const form = document.getElementById("shorten-form");
+  const urlInput = document.getElementById("url");
+  const aliasInput = document.getElementById("alias");
+  const submitBtn = document.getElementById("submit-btn");
+  const errorBox = document.getElementById("error-box");
+  const resultBox = document.getElementById("result-box");
+  const shortUrlInput = document.getElementById("short-url");
+  const resultMeta = document.getElementById("result-meta");
+  const copyBtn = document.getElementById("copy-btn");
+
+  function showError(message) {
+    errorBox.textContent = message;
+    errorBox.style.display = "block";
+    resultBox.style.display = "none";
+  }
+
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    errorBox.style.display = "none";
+    resultBox.style.display = "none";
+
+    const url = urlInput.value.trim();
+    const alias = aliasInput.value.trim();
+
+    if (!url) {
+      showError("Please paste a URL first.");
+      urlInput.focus();
+      return;
+    }
+    if (!/^https?:\/\/\S+$/i.test(url)) {
+      showError("That does not look like a valid URL. It must start with http:// or https://");
+      urlInput.focus();
+      return;
+    }
+    if (alias && !/^[A-Za-z0-9][A-Za-z0-9-]{1,28}[A-Za-z0-9]$/.test(alias)) {
+      showError("Alias must be 3-30 characters using only letters, numbers and hyphens, and must not start or end with a hyphen.");
+      aliasInput.focus();
+      return;
+    }
+
+    const payload = { url: url };
+    if (alias) {
+      payload.alias = alias;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Shortening...";
+
+    try {
+      const response = await fetch(API_BASE_URL + "/shorten", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json().catch(function () { return {}; });
+
+      if (!response.ok) {
+        showError(data.error || "Something went wrong. Please try again.");
+        return;
+      }
+
+      shortUrlInput.value = data.short_url;
+      resultMeta.innerHTML = "";
+      const statsText = document.createTextNode("Click stats: ");
+      const statsLink = document.createElement("a");
+      statsLink.href = API_BASE_URL + "/stats/" + encodeURIComponent(data.code);
+      statsLink.target = "_blank";
+      statsLink.rel = "noopener";
+      statsLink.textContent = API_BASE_URL + "/stats/" + data.code;
+      resultMeta.appendChild(statsText);
+      resultMeta.appendChild(statsLink);
+      resultBox.style.display = "block";
+      copyBtn.textContent = "Copy";
+    } catch (err) {
+      showError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Shorten";
+    }
+  });
+
+  copyBtn.addEventListener("click", async function () {
+    try {
+      await navigator.clipboard.writeText(shortUrlInput.value);
+      copyBtn.textContent = "Copied";
+    } catch (err) {
+      shortUrlInput.select();
+      document.execCommand("copy");
+      copyBtn.textContent = "Copied";
+    }
+    setTimeout(function () { copyBtn.textContent = "Copy"; }, 2000);
+  });
+</script>
+</body>
+</html>
